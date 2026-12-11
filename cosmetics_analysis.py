@@ -1,6 +1,7 @@
 """Подготовка месячных журналов Cosmetics и расчёт дневных показателей."""
 
 import matplotlib.pyplot as plt
+from matplotlib.dates import DateFormatter, DayLocator
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -65,16 +66,28 @@ def daily_repeat_rates(one_second, cart_day):
     return rates
 
 
-def plot_repeat_rates(rates):
-    rates["Доля"].plot(marker=".", ylim=(0, 1), color="#357674",
-                       title="Доля повторных добавлений через одну секунду")
-    plt.ylabel("Доля добавлений")
-    plt.xlabel("День (UTC)")
-    plt.tight_layout()
+REPEAT_THRESHOLD = 0.30
+
+
+def plot_repeat_rates(rates, mark_crossing=False):
+    fig, ax = plt.subplots(figsize=(9, 4), layout="constrained")
+    share = rates["Доля"] * 100
+    limit = REPEAT_THRESHOLD * 100
+    ax.plot(share.index, share, marker=".", color="#357674")
+    ax.axhline(limit, linestyle="--", color="#985425", label=f"Порог очистки · {limit:g}%")
+    crossings = share.index[share.gt(limit) & share.shift().le(limit)]
+    if mark_crossing and len(crossings):
+        day = crossings[0]
+        ax.axvline(day, linestyle=":", color="#48536b", label=f"{day:%d.%m} · начало превышения")
+    ax.set(title="Повторные добавления в корзину с интервалом в одну секунду",
+           xlabel="Дата (UTC)", ylabel="Доля всех добавлений за день, %", ylim=(0, 100))
+    ax.xaxis.set_major_locator(DayLocator(bymonthday=[1, 5, 10, 15, 20, 25, 30]))
+    ax.xaxis.set_major_formatter(DateFormatter("%d.%m"))
+    ax.legend(loc="upper left")
     plt.show()
 
 
-def remove_repeated_carts(events, one_second, cart_day, rates, threshold=0.30):
+def remove_repeated_carts(events, one_second, cart_day, rates, threshold=REPEAT_THRESHOLD):
     affected = rates.index[rates["Доля"] > threshold]
     copies = one_second.index[one_second & cart_day.isin(affected)]
     clean = events.drop(index=copies)
